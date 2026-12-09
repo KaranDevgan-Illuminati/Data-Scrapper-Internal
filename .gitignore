@@ -1,0 +1,82 @@
+
+# =========================
+# Environment variables
+# =========================
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Python testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# =========================
+# Application logs
+# =========================
+*.log
+logs/
+
+# =========================
+# SQLite database
+# =========================
+*.db
+*.sqlite
+*.sqlite3
+
+# =========================
+# Node / React / Vite
+# =========================
+node_modules/
+dist/
+build/
+.next/
+.vite/
+
+# Package manager logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# =========================
+# Temporary files
+# =========================
+.cache/
+tmp/
+temp/
+*.tmp
+*.swp
+*.bak
+
+# =========================
+# IDE
+# =========================
+.vscode/
+.idea/
+
+# =========================
+# OS
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =========================
+# Coverage
+# =========================
+coverage/
+.nyc_output/
