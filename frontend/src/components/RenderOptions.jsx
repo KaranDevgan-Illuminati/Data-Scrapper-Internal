@@ -60,6 +60,9 @@ export default function RenderOptions({ value, onChange }) {
         </Field>
         <div className="flex flex-wrap gap-3 sm:col-span-2 pt-1">
           <Toggle label="Stealth" checked={v.stealth ?? true} onChange={x => set('stealth', x)} />
+          <Toggle label="Auto-fallback to Firefox on bot-wall"
+            checked={v.auto_engine_fallback ?? true}
+            onChange={x => set('auto_engine_fallback', x)} />
           <Toggle label="Use cache" checked={v.use_cache ?? true} onChange={x => set('use_cache', x)} />
           <Toggle label="Block images/fonts/css" checked={v.block_resources ?? false}
             onChange={x => set('block_resources', x)} />
@@ -70,9 +73,13 @@ export default function RenderOptions({ value, onChange }) {
             onChange={x => set('full_page_screenshot', x)} />
         </div>
         <div className="sm:col-span-2 text-[10px] text-slate-500 leading-relaxed bg-slate-950/40 border border-slate-800 rounded-lg p-2">
-          <b className="text-slate-400">Blocked by anti-bot?</b> Try switching engine to <b>firefox</b>,
-          enable <b>Block images/fonts/css</b>, raise retries, or set <code className="text-amber-300">ILLUMINATI_DISABLE_HTTP2=1</code> in env.
-          For Akamai/DataDome sites (Zomato, Swiggy) a residential proxy is almost always required.
+          <b className="text-slate-400">Blocked by anti-bot?</b> If you see “JavaScript is disabled / verify you are not a robot”
+          that is a <b>challenge page</b>, not real JS being off. The backend auto-retries once with <b>firefox</b>
+          (different TLS JA3). If still blocked: raise <b>Extra wait</b> to <code className="text-amber-300">5000–8000ms</code>,
+          set <code className="text-amber-300">ILLUMINATI_DISABLE_HTTP2=1</code>, or supply a residential proxy via
+          <code className="text-amber-300">ILLUMINATI_PROXIES</code>. For heavy walls (Akamai/DataDome
+          on Zomato/Amazon/G2) install <code className="text-amber-300">patchright</code> or
+          <code className="text-amber-300">rebrowser-playwright</code>.
         </div>
       </div>
     </details>

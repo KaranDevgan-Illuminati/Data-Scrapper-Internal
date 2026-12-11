@@ -10,6 +10,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..models import CacheEntry
 from .logging_config import get_logger
@@ -41,19 +42,21 @@ def put(db: Session, key: str, url: str, payload: Dict[str, Any]) -> None:
     log.debug("cache put key=%s url=%s html=%d md=%d",
               key[:12], url, len(payload.get("html", "") or ""),
               len(payload.get("markdown", "") or ""))
-    existing = db.query(CacheEntry).filter(CacheEntry.url_hash == key).first()
-    if existing:
-        db.delete(existing)
-        db.flush()
     row = CacheEntry(
         url_hash=key,
         url=url,
         html=payload.get("html", "") or "",
+        raw_html=payload.get("raw_html", "") or "",
         markdown=payload.get("markdown", "") or "",
         title=payload.get("title", "") or "",
         screenshot_path=payload.get("screenshot_path", "") or "",
         links=payload.get("links", []) or [],
         meta=payload.get("meta", {}) or {},
     )
-    db.add(row)
-    db.commit()
+    try:
+        db.merge(row)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        db.merge(row)
+        db.commit()

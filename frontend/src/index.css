@@ -1,24 +1,115 @@
 @import "tailwindcss";
 
+/* =========================================================================
+ * Illuminati — Light sage/emerald theme
+ * -------------------------------------------------------------------------
+ * We keep the existing utility class names used throughout the components
+ * (bg-slate-*, text-slate-*, bg-indigo-*…) but remap them here with !important
+ * to a calm, light, non-techy palette. This way we flip the entire UI without
+ * rewriting every single component.
+ * ======================================================================= */
+
 @layer base {
-  body {
-    background-color: #0f172a;
-    color: #f8fafc;
+  html, body, #root {
+    background-color: #f3faf4;        /* page: whisper of mint */
+    color: #1f2937;                   /* body: slate-800 */
   }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter,
+                 Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  h1, h2, h3, h4 { color: #0f172a; }
 }
 
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* ---------- Surface / background remaps ---------- */
+.bg-slate-950        { background-color: #f3faf4 !important; }   /* page */
+.bg-slate-900        { background-color: #ffffff !important; }   /* card */
+.bg-slate-900\/60    { background-color: #ffffffcc !important; }
+.bg-slate-900\/80    { background-color: #ffffffd9 !important; }
+.bg-slate-900\/40    { background-color: #ffffff99 !important; }
+.bg-slate-800        { background-color: #eaf6ec !important; }   /* subtle green panel */
+.bg-slate-800\/40    { background-color: #eaf6ec66 !important; }
+.bg-slate-800\/60    { background-color: #eaf6ec99 !important; }
+.bg-slate-800\/70    { background-color: #eaf6ecbb !important; }
+.bg-slate-700        { background-color: #d7ecda !important; }
+
+/* ---------- Borders ---------- */
+.border-slate-800    { border-color: #d7ecda !important; }
+.border-slate-800\/50{ border-color: #d7ecda80 !important; }
+.border-slate-800\/60{ border-color: #d7ecda99 !important; }
+.border-slate-700    { border-color: #b7dcbd !important; }
+.border-slate-900    { border-color: #e4f1e6 !important; }
+.divide-slate-800 > :not([hidden]) ~ :not([hidden]) { border-color: #d7ecda !important; }
+
+/* ---------- Text ---------- */
+.text-slate-100      { color: #0f172a !important; }
+.text-slate-200      { color: #111827 !important; }
+.text-slate-300      { color: #1f2937 !important; }
+.text-slate-400      { color: #4b5563 !important; }
+.text-slate-500      { color: #6b7280 !important; }
+.text-slate-600      { color: #9ca3af !important; }
+
+/* Keep `text-white` dark by default, BUT restore white on coloured CTAs */
+.text-white          { color: #0f172a !important; }
+button.bg-indigo-600, button.bg-indigo-500,
+button.bg-emerald-600, button.bg-emerald-500,
+button.bg-fuchsia-600, button.bg-fuchsia-500,
+button.bg-amber-500, button.bg-amber-600,
+button.bg-rose-600,
+a.bg-indigo-600, a.bg-emerald-600 {
+  color: #ffffff !important;
 }
-::-webkit-scrollbar-track {
-  background: #1e293b;
+/* Sidebar active label: dark-on-tint looks fine */
+
+/* ---------- Primary accent: indigo -> emerald ---------- */
+.bg-indigo-600       { background-color: #10b981 !important; }
+.bg-indigo-500       { background-color: #22c55e !important; }
+.hover\:bg-indigo-500:hover { background-color: #34d399 !important; }
+.hover\:bg-indigo-600:hover { background-color: #10b981 !important; }
+.bg-indigo-600\/20   { background-color: #10b98126 !important; }
+.bg-indigo-600\/10   { background-color: #10b98114 !important; }
+.border-indigo-500\/40 { border-color: #10b98166 !important; }
+.border-indigo-500   { border-color: #10b981 !important; }
+.text-indigo-200     { color: #065f46 !important; }
+.text-indigo-300     { color: #047857 !important; }
+.text-indigo-400     { color: #059669 !important; }
+.text-indigo-500     { color: #10b981 !important; }
+.ring-indigo-500     { --tw-ring-color: #10b981 !important; }
+.from-indigo-600     { --tw-gradient-from: #10b981 var(--tw-gradient-from-position) !important;
+                       --tw-gradient-to: rgb(16 185 129 / 0) var(--tw-gradient-to-position) !important;
+                       --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
+.to-violet-500       { --tw-gradient-to: #22c55e var(--tw-gradient-to-position) !important; }
+.accent-indigo-500   { accent-color: #10b981 !important; }
+
+/* Fuchsia buttons (auto-detect) -> emerald */
+.bg-fuchsia-600      { background-color: #10b981 !important; }
+.bg-fuchsia-600\/20  { background-color: #10b98126 !important; }
+.hover\:bg-fuchsia-500:hover { background-color: #34d399 !important; }
+.text-fuchsia-300    { color: #047857 !important; }
+.text-fuchsia-400    { color: #059669 !important; }
+
+/* Soft tinted backgrounds that look OK on light theme */
+.bg-emerald-900\/20  { background-color: #d1fae580 !important; }
+.bg-emerald-900\/40  { background-color: #d1fae5cc !important; }
+
+/* ---------- Form inputs ---------- */
+input, textarea, select {
+  background-color: #ffffff !important;
+  color: #1f2937 !important;
+  border-color: #c9e4ce;
 }
-::-webkit-scrollbar-thumb {
-  background: #475569;
-  border-radius: 3px;
+input::placeholder, textarea::placeholder { color: #9ca3af !important; }
+
+/* ---------- Scrollbars ---------- */
+::-webkit-scrollbar          { width: 8px; height: 8px; }
+::-webkit-scrollbar-track    { background: #eaf6ec; }
+::-webkit-scrollbar-thumb    { background: #86c998; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #5fb375; }
+
+/* ---------- Cards: soft shadow + hairline ---------- */
+.bg-slate-900.border, .bg-slate-900[class*="rounded-"] {
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04),
+              0 1px 3px rgba(16, 24, 40, 0.04);
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
-}
+
+/* ---------- Toast overrides look fine on light bg ---------- */

@@ -34,6 +34,30 @@ export const api = {
   map: (payload) => j('POST', '/map', payload),
   search: (payload) => j('POST', '/search', payload),
   extract: (payload) => j('POST', '/extract', payload),
+  detect: (payload) => j('POST', '/detect', payload),
+  async parseUrlsFile(file, opts = {}) {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (opts.url_column) fd.append('url_column', opts.url_column);
+    if (opts.label_column) fd.append('label_column', opts.label_column);
+    if (opts.sheet_name) fd.append('sheet_name', opts.sheet_name);
+    const r = await fetch(BASE + '/batch/parse-urls', { method: 'POST', body: fd });
+    if (!r.ok) {
+      let detail = r.statusText;
+      try {
+        const body = await r.json();
+        detail = body.detail || body.error || detail;
+      } catch {}
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+    return r.json();
+  },
+  createBatch: (payload) => j('POST', '/batches', payload),
+  listBatches: () => j('GET', '/batches'),
+  getBatch: (id) => j('GET', `/batches/${id}`),
+  cancelBatch: (id) => j('POST', `/batches/${id}/cancel`),
+  retryBatchFailed: (id) => j('POST', `/batches/${id}/retry-failed`),
+  retryJob: (id, payload) => j('POST', `/jobs/${id}/retry`, payload || {}),
   async download(payload) {
     const r = await fetch(BASE + '/export', {
       method: 'POST',

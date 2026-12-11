@@ -35,6 +35,8 @@ and example selectors/sections that yield usable business data.
 restaurant_name + rating + address copied into every row.
 Download as CSV for sheet import.
 
+
+
 ---
 
 ## 2. Zomato — Restaurant details
