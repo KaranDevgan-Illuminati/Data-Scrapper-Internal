@@ -34,7 +34,30 @@ import uuid
 from typing import Any, Dict, Optional
 from urllib.parse import urljoin
 
-from playwright.async_api import async_playwright, Browser, Playwright, Error as PWError
+# Prefer `patchright` (patched Playwright with better anti-bot evasion) when
+# it's installed; otherwise fall back to vanilla playwright.  Both expose the
+# same public API so the rest of this module is agnostic.
+_USE_PATCHRIGHT = False
+try:
+    from patchright.async_api import (  # type: ignore
+        async_playwright as _async_playwright_impl,
+        Browser,
+        Playwright,
+        Error as PWError,
+    )
+    _USE_PATCHRIGHT = True
+except Exception:
+    from playwright.async_api import (
+        async_playwright as _async_playwright_impl,
+        Browser,
+        Playwright,
+        Error as PWError,
+    )
+
+# Expose the resolved factory under the historical name so existing
+# `async_playwright()` call sites keep working.
+async_playwright = _async_playwright_impl
+
 try:
     from playwright_stealth import stealth_async  # type: ignore
     HAS_STEALTH = True
@@ -64,14 +87,119 @@ os.makedirs(SCREENSHOT_DIR, exist_ok=True)
 # Env toggles
 DISABLE_HTTP2 = os.environ.get("ILLUMINATI_DISABLE_HTTP2", "0") == "1"
 
+# ---- Bot-wall detection ---- #
+# Phrases + markers that strongly indicate the site served an anti-bot challenge
+# instead of the real page.  Case-insensitive substring match on the HTML.
+BOT_WALL_MARKERS = (
+    "javascript is disabled",
+    "enable javascript and cookies to continue",
+    "please enable javascript",
+    "please turn javascript on",
+    "verify you are a human",
+    "verify you are human",
+    "verifying you are human",
+    "verify that you're not a robot",
+    "are you a robot",
+    "checking your browser before accessing",
+    "needs to review the security of your connection",
+    "request unsuccessful. incapsula incident",
+    "access denied",
+    "pardon our interruption",
+    "to continue, please type the characters below",
+    "cf-browser-verification",
+    "cf-challenge",
+    "__cf_chl_",
+    "/cdn-cgi/challenge-platform",
+    "px-captcha",
+    "_px3", "_pxhd",
+    "datadome",
+    "captcha-delivery.com",
+    "perimeterx",
+    "distil_r_captcha",
+    "kasada",
+    "queue-it",
+)
 
-class _Runtime:
-    pw: Optional[Playwright] = None
-    browsers: Dict[str, Browser] = {}
-    lock = asyncio.Lock()
+
+def is_bot_wall(html: str, status: Optional[int] = None) -> bool:
+    """Heuristic: did the server serve an anti-bot challenge page?"""
+    if not html:
+        return False
+    if status in (401, 403, 429, 503) and len(html) < 20000:
+        # Short page + hostile status -> highly suspicious.
+        return True
+    low = html.lower()
+    # Short page containing any marker is almost always a wall.
+    if len(low) < 60000 and any(m in low for m in BOT_WALL_MARKERS):
+        return True
+    # Even a long page: strong Cloudflare / DataDome / PX markers in <head>
+    head = low[:8000]
+    for strong in ("/cdn-cgi/challenge-platform", "captcha-delivery.com",
+                   "px-captcha", "datadome", "cf-browser-verification",
+                   "cf-challenge"):
+        if strong in head:
+            return True
+    return False
 
 
-_rt = _Runtime()
+# Init script applied to every page: patch common automation tells that
+# `playwright-stealth` misses or applies inconsistently.  Cheap belt-and-braces.
+_HARDEN_JS = r"""
+() => {
+  try {
+    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+  } catch (_) {}
+  try {
+    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
+  } catch (_) {}
+  try {
+    Object.defineProperty(navigator, 'plugins', {
+      get: () => [1, 2, 3, 4, 5].map(() => ({})),
+    });
+  } catch (_) {}
+  try {
+    const origQuery = window.navigator.permissions && window.navigator.permissions.query;
+    if (origQuery) {
+      window.navigator.permissions.query = (p) =>
+        p && p.name === 'notifications'
+          ? Promise.resolve({ state: Notification.permission })
+          : origQuery(p);
+    }
+  } catch (_) {}
+  try {
+    window.chrome = window.chrome || { runtime: {} };
+  } catch (_) {}
+  try {
+    const getParameter = WebGLRenderingContext.prototype.getParameter;
+    WebGLRenderingContext.prototype.getParameter = function (p) {
+      if (p === 37445) return 'Intel Inc.';
+      if (p === 37446) return 'Intel Iris OpenGL Engine';
+      return getParameter.call(this, p);
+    };
+  } catch (_) {}
+}
+"""
+
+
+class _LoopRuntime:
+    """Per-event-loop Playwright & Browser singletons so background threads don't collide."""
+    def __init__(self) -> None:
+        self.pw: Optional[Playwright] = None
+        self.browsers: Dict[str, Browser] = {}
+        self.lock = asyncio.Lock()
+
+
+_loop_runtimes: Dict[int, _LoopRuntime] = {}
+
+
+def _get_rt() -> _LoopRuntime:
+    loop = asyncio.get_running_loop()
+    lid = id(loop)
+    rt = _loop_runtimes.get(lid)
+    if rt is None:
+        rt = _LoopRuntime()
+        _loop_runtimes[lid] = rt
+    return rt
 
 
 def _chromium_args() -> list[str]:
@@ -93,37 +221,49 @@ async def get_browser(engine: str = "chromium") -> Browser:
     engine = (engine or "chromium").lower()
     if engine not in ("chromium", "firefox", "webkit"):
         engine = "chromium"
-    async with _rt.lock:
-        b = _rt.browsers.get(engine)
+    rt = _get_rt()
+    async with rt.lock:
+        b = rt.browsers.get(engine)
         if b and b.is_connected():
             return b
-        if _rt.pw is None:
-            _rt.pw = await async_playwright().start()
+        if rt.pw is None:
+            rt.pw = await async_playwright().start()
+            log.info("playwright runtime: %s",
+                     "patchright (patched)" if _USE_PATCHRIGHT else "vanilla playwright")
         log.info("launching playwright %s (headless)", engine)
-        launcher = getattr(_rt.pw, engine)
+        launcher = getattr(rt.pw, engine)
         if engine == "chromium":
             browser = await launcher.launch(headless=True, args=_chromium_args())
         else:
             browser = await launcher.launch(headless=True)
-        _rt.browsers[engine] = browser
+        rt.browsers[engine] = browser
         log.info("%s ready", engine)
         return browser
 
 
-async def shutdown():
-    async with _rt.lock:
-        for name, b in list(_rt.browsers.items()):
+async def shutdown_current_loop():
+    """Close Playwright browsers and stop runtime bound to the current event loop."""
+    loop = asyncio.get_running_loop()
+    rt = _loop_runtimes.pop(id(loop), None)
+    if not rt:
+        return
+    async with rt.lock:
+        for name, b in list(rt.browsers.items()):
             try:
                 await b.close()
             except Exception as e:
                 log.warning("closing %s failed: %s", name, e)
-        _rt.browsers.clear()
-        if _rt.pw:
+        rt.browsers.clear()
+        if rt.pw:
             try:
-                await _rt.pw.stop()
+                await rt.pw.stop()
             except Exception:
                 pass
-        _rt.pw = None
+        rt.pw = None
+
+
+async def shutdown():
+    await shutdown_current_loop()
 
 
 # ------------------------- error classifier ------------------------- #
@@ -154,6 +294,11 @@ def classify_error(err: BaseException) -> Dict[str, str]:
         return {"kind": "aborted", "hint": "Navigation aborted by the page/redirect. Try wait_until='domcontentloaded'."}
     if "err_too_many_redirects" in low:
         return {"kind": "redirect_loop", "hint": "Site is looping (often geofence/cookie wall). Try different UA/locale or proxy region."}
+    if "bot_challenge" in low or "botwall" in low:
+        return {"kind": "bot_challenge", "hint":
+                "Site served an anti-bot challenge page (Cloudflare / DataDome / PerimeterX / Akamai). "
+                "Try engine='firefox', a residential proxy, raise wait_ms to let the challenge JS complete, "
+                "or install a patched runtime (patchright / rebrowser-playwright)."}
     return {"kind": "unknown", "hint": "Unclassified renderer error."}
 
 
@@ -213,10 +358,38 @@ async def render(url: str, opts: Dict[str, Any] | None = None) -> Dict[str, Any]
     base_backoff = int(opts.get("retry_backoff_ms", 1200))
 
     last_err: Optional[BaseException] = None
+    tried_firefox_fallback = False
     for attempt in range(retries + 1):
         proxy = proxy_mod.get_proxy(opts.get("proxy"))
         try:
-            return await _render_once(url, opts, engine, ua, proxy)
+            result = await _render_once(url, opts, engine, ua, proxy)
+            # Post-render bot-wall check. If challenge detected and we started on
+            # chromium, auto-fallback to firefox once (different TLS JA3).
+            if is_bot_wall(result.get("html", ""), result.get("status")):
+                log.warning("bot-wall detected url=%s engine=%s status=%s len=%d",
+                            url, engine, result.get("status"), len(result.get("html") or ""))
+                if engine == "chromium" and not tried_firefox_fallback and opts.get("auto_engine_fallback", True):
+                    tried_firefox_fallback = True
+                    engine = "firefox"
+                    ua = opts.get("user_agent") or random.choice(UA_POOL_FIREFOX)
+                    log.info("bot-wall: retrying with firefox engine")
+                    await asyncio.sleep(0.5 + random.random())
+                    continue
+                info = {
+                    "kind": "bot_challenge",
+                    "hint": ("Site served an anti-bot challenge (JS-disabled stub / CAPTCHA). "
+                             "Try engine='firefox', increase wait_ms (e.g. 5000-8000), supply a "
+                             "residential proxy via ILLUMINATI_PROXIES, or deploy a patched runtime "
+                             "(patchright / rebrowser-playwright)."),
+                    "attempts": attempt + 1,
+                    "engine": engine,
+                    "url": url,
+                    "status": result.get("status"),
+                }
+                raise RenderError("Anti-bot challenge page returned (bot_challenge)", info)
+            return result
+        except RenderError:
+            raise
         except PWError as e:
             info = classify_error(e)
             last_err = e
@@ -292,6 +465,11 @@ async def _render_once(url: str, opts: Dict[str, Any], engine: str, ua: str,
                 await stealth_async(page)
             except Exception as e:
                 log.warning("stealth patch failed: %s", e)
+        # Always apply our own init script in addition to stealth.
+        try:
+            await context.add_init_script(_HARDEN_JS)
+        except Exception as e:
+            log.debug("harden init script failed: %s", e)
 
         wait_until = opts.get("wait_until", "networkidle")
         timeout = int(opts.get("timeout_ms", 30000))

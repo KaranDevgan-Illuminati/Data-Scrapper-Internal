@@ -36,6 +36,9 @@ async def scrape_single(
     }
     key = cache_mod.make_key(url, cache_opts)
     cached = cache_mod.get(db, key, ttl) if use_cache else None
+    if not cached and use_cache:
+        # Release any implicit SQLite read snapshot before async rendering.
+        db.rollback()
 
     if cached:
         log.info("cache hit url=%s key=%s", url, key[:12])
@@ -45,7 +48,7 @@ async def scrape_single(
             "title": cached.title,
             "markdown": full_md if "markdown" in formats else None,
             "html": cached.html if "html" in formats else None,
-            "raw_html": None,
+            "raw_html": (getattr(cached, "raw_html", "") or "") if "raw_html" in formats else None,
             "links": cached.links if "links" in formats else [],
             "screenshot_url": _ss_to_url(cached.screenshot_path),
             "sections": sections,
@@ -65,6 +68,7 @@ async def scrape_single(
 
     cache_mod.put(db, key, rendered["final_url"], {
         "html": cleaned_html,
+        "raw_html": rendered["html"],
         "markdown": full_md,
         "title": rendered["title"],
         "screenshot_path": rendered["screenshot_path"],
